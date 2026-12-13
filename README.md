@@ -57,6 +57,7 @@ differ even though they use the same radio channel.
 | Isolated multiple responders | `twr_checked_multi_init`, `twr_checked_multi_resp` | [twr_checked_multi_common](samples/twr_checked_multi_common/README.md) |
 | Combined power sweep and multiple responders | `twr_checked_combined_init`, `twr_checked_combined_resp` | [twr_checked_combined_common](samples/twr_checked_combined_common/README.md) |
 | Combined firmware with BLE reporting | `twr_checked_ble_init`, matching combined responders | [twr_checked_ble_common](samples/twr_checked_ble_common/README.md) |
+| Three-message DS-TWR bench control | `basic_dstwr` initiator and addressed responders | [basic_dstwr](samples/basic_dstwr/README.md) |
 
 The checked implementations validate frame lengths, peer IDs and sequences,
 use wrap-safe timestamps and bounded waits, and retain explicit errors.
