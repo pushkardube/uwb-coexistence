@@ -1,0 +1,6 @@
+/ {
+    zephyr,user {
+        /* Raspberry Pi connector J10 pin 15 on the DWM3001CDK. */
+        timing-gpios = <&gpio0 28 GPIO_ACTIVE_HIGH>;
+    };
+};
