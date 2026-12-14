@@ -59,6 +59,7 @@ differ even though they use the same radio channel.
 | Combined firmware with BLE reporting | `twr_checked_ble_init`, matching combined responders | [twr_checked_ble_common](samples/twr_checked_ble_common/README.md) |
 | Three-message DS-TWR bench control | `basic_dstwr` initiator and addressed responders | [basic_dstwr](samples/basic_dstwr/README.md) |
 | One-board TX timing check | `uwb_rate_test` | [uwb_rate_test](samples/uwb_rate_test/README.md) |
+| Addressed UWB reception experiments | `corridor_boards` TX, RX1, RX2 | [corridor_boards](samples/corridor_boards/README.md) |
 
 The checked implementations validate frame lengths, peer IDs and sequences,
 use wrap-safe timestamps and bounded waits, and retain explicit errors.
