@@ -1,0 +1,56 @@
+{
+  "description": "Burst ranges carried forward from initial RX yaw baseline. Fresh range measured after the bursts.",
+  "created_utc": null,
+  "roles": [
+    "tx",
+    "rx1",
+    "rx2"
+  ],
+  "config": {
+    "test": "angle",
+    "angles": [
+      180
+    ],
+    "powers": [
+      4278124286
+    ],
+    "repeats": 3,
+    "rates": [
+      850,
+      6810
+    ],
+    "reference_yaw": null,
+    "moving_receiver": 2,
+    "seed": 42,
+    "tx_yaw_deg": 90,
+    "positions_captured": 1
+  },
+  "ranges": {
+    "1": {
+      "rx1": {
+        "distance_mm": 1834,
+        "samples": 5,
+        "error": 0
+      },
+      "rx2": {
+        "distance_mm": 2011,
+        "samples": 5,
+        "error": 0
+      }
+    }
+  },
+  "post_burst_ranges": {
+    "rx1": {
+      "distance_mm": 1917,
+      "range_samples": 5,
+      "range_error": 0,
+      "valid": true
+    },
+    "rx2": {
+      "distance_mm": 1895,
+      "range_samples": 5,
+      "range_error": 0,
+      "valid": true
+    }
+  }
+}

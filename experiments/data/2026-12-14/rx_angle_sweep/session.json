@@ -1,0 +1,44 @@
+{
+  "description": "First position only, RX2 at 0, 90, and 180 degrees.",
+  "created_utc": "2026-12-14T09:54:51.309520+00:00",
+  "roles": [
+    "tx",
+    "rx1",
+    "rx2"
+  ],
+  "config": {
+    "test": "angle",
+    "angles": [
+      0.0,
+      90.0,
+      180.0,
+      0.0
+    ],
+    "powers": [
+      4278124286
+    ],
+    "repeats": 3,
+    "rates": [
+      850,
+      6810
+    ],
+    "reference_yaw": null,
+    "moving_receiver": 2,
+    "seed": 42,
+    "positions_captured": 1
+  },
+  "ranges": {
+    "1": {
+      "rx1": {
+        "distance_mm": 1834,
+        "samples": 5,
+        "error": 0
+      },
+      "rx2": {
+        "distance_mm": 2011,
+        "samples": 5,
+        "error": 0
+      }
+    }
+  }
+}

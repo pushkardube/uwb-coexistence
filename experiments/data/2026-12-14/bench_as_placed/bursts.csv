@@ -1,0 +1,5 @@
+source,token,position,pose,repeat,utc,role,distance_mm,range_samples,range_error,yaw_deg,rate_kbps,tx_power_hex,tx_power_readback_hex,sent,received,prr_pct,rssi_samples,median_rssi_db,wrong_rate,foreign_frames,rx_errors,rx_arms,rx_polls,rx_events,tx_end,rx_end,status,reason
+hardware,3918246788,1,1,1,2026-12-14T09:23:48.018019+00:00,rx1,709,5,0,,6810,0x82828282,0x82828282,100,100,100.0,100,-62.46,0,0,0,2,836,2,1,0,ok,
+hardware,2877032285,1,1,1,2026-12-14T09:23:52.360298+00:00,rx1,709,5,0,,6810,0xFEFEFEFE,0xFEFEFEFE,100,100,100.0,100,-57.454499999999996,0,0,0,2,826,2,1,0,ok,
+hardware,3126238110,1,1,1,2026-12-14T09:23:54.526569+00:00,rx1,709,5,0,,850,0x82828282,0x82828282,100,100,100.0,100,-60.5205,0,0,0,2,808,2,1,0,ok,
+hardware,3389256393,1,1,1,2026-12-14T09:23:50.182504+00:00,rx1,709,5,0,,850,0xFEFEFEFE,0xFEFEFEFE,100,100,100.0,100,-57.447500000000005,0,0,0,2,798,2,1,0,ok,

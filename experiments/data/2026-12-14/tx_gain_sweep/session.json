@@ -1,0 +1,43 @@
+{
+  "description": "Fixed positions, TX and RX2 at zero yaw, RX1 fixed with unmeasured yaw.",
+  "created_utc": "2026-12-14T10:16:38.622335+00:00",
+  "roles": [
+    "tx",
+    "rx1",
+    "rx2"
+  ],
+  "config": {
+    "test": "power",
+    "angles": [
+      0
+    ],
+    "powers": [
+      4278124286,
+      2189591170,
+      572662306
+    ],
+    "repeats": 3,
+    "rates": [
+      850,
+      6810
+    ],
+    "reference_yaw": null,
+    "moving_receiver": 2,
+    "seed": 42,
+    "positions_captured": 1
+  },
+  "ranges": {
+    "1": {
+      "rx1": {
+        "distance_mm": 1801,
+        "samples": 5,
+        "error": 0
+      },
+      "rx2": {
+        "distance_mm": 1946,
+        "samples": 5,
+        "error": 0
+      }
+    }
+  }
+}

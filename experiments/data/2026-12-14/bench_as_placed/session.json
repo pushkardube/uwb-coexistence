@@ -1,0 +1,35 @@
+{
+  "description": "Two-board check at unmeasured yaw.",
+  "created_utc": "2026-12-14T09:23:46.113905+00:00",
+  "roles": [
+    "tx",
+    "rx1"
+  ],
+  "config": {
+    "test": "bench",
+    "angles": [
+      null
+    ],
+    "powers": [
+      4278124286,
+      2189591170
+    ],
+    "repeats": 1,
+    "rates": [
+      850,
+      6810
+    ],
+    "reference_yaw": 90,
+    "seed": 42,
+    "positions_captured": 1
+  },
+  "ranges": {
+    "1": {
+      "rx1": {
+        "distance_mm": 709,
+        "samples": 5,
+        "error": 0
+      }
+    }
+  }
+}
