@@ -1,0 +1,40 @@
+{
+  "config": {
+    "positions": 1,
+    "angles": [
+      null
+    ],
+    "powers": [
+      4278124286,
+      3267543746,
+      2189591170,
+      1381126738,
+      572662306,
+      168430090,
+      33686018
+    ],
+    "repeats": 1,
+    "rates": [
+      850,
+      6810
+    ],
+    "reference_yaw": null,
+    "moving_receiver": 1,
+    "allow_unranged_reference": false,
+    "seed": 42,
+    "notes": "TX probe 760224601, RX1 probe 760224603. As placed; BLE only for control and logs.",
+    "test": "bench",
+    "transport": "ble",
+    "as_placed": true
+  },
+  "created_utc": "2026-12-14T14:44:02.959675+00:00",
+  "ranges": {
+    "1": {
+      "1": [
+        152,
+        5,
+        0
+      ]
+    }
+  }
+}

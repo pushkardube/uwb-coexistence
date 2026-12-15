@@ -1,0 +1,48 @@
+{
+  "config": {
+    "positions": 3,
+    "angles": [
+      90
+    ],
+    "powers": [
+      4278124286,
+      2189591170,
+      572662306,
+      168430090,
+      33686018
+    ],
+    "repeats": 2,
+    "rates": [
+      850,
+      6810
+    ],
+    "reference_yaw": null,
+    "moving_receiver": 2,
+    "allow_unranged_reference": true,
+    "seed": 42,
+    "notes": "Position 3: RX2 approximately 4 m, yaw carried forward at 90 degrees. RX1 user reports rotated by 90 degrees since position 2; absolute heading unverified.",
+    "test": "combined",
+    "transport": "ble",
+    "reference_rotation_from_previous_deg": 90
+  },
+  "created_utc": "2026-12-15T07:36:13.272955+00:00",
+  "ranges": {
+    "3": {
+      "1": [
+        8169,
+        5,
+        0
+      ],
+      "2": [
+        3832,
+        5,
+        0
+      ]
+    }
+  },
+  "approximate_distance_m": {
+    "rx1": 8,
+    "rx2": 4
+  },
+  "position_label": 3
+}

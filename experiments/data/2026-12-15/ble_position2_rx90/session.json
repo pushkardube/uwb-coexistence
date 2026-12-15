@@ -1,0 +1,47 @@
+{
+  "config": {
+    "positions": 2,
+    "angles": [
+      90
+    ],
+    "powers": [
+      4278124286,
+      2189591170,
+      572662306,
+      168430090,
+      33686018
+    ],
+    "repeats": 2,
+    "rates": [
+      850,
+      6810
+    ],
+    "reference_yaw": null,
+    "moving_receiver": 2,
+    "allow_unranged_reference": true,
+    "seed": 42,
+    "notes": "Position 2. RX2 approximately 2 m at 90 degrees. RX1 fixed approximately 8 m. Five gains and two bursts per rate.",
+    "test": "combined",
+    "transport": "ble"
+  },
+  "created_utc": "2026-12-15T07:13:57.046193+00:00",
+  "ranges": {
+    "2": {
+      "1": [
+        7958,
+        5,
+        0
+      ],
+      "2": [
+        1868,
+        5,
+        0
+      ]
+    }
+  },
+  "approximate_distance_m": {
+    "rx1": 8,
+    "rx2": 2
+  },
+  "position_label": 2
+}
