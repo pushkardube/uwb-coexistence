@@ -13,6 +13,15 @@ Build/flash helpers source it internally. Host capture tools use system Python;
 a fresh shell avoids leaking the SDK's PYTHONHOME/PYTHONPATH into those tools.
 The paths describe this machine and need updating on another installation.
 
+## USB capture for three-board UWB reception
+
+[collect_uwb_trends.py](collect_uwb_trends.py) ranges to the receivers,
+coordinates shared bursts over USB, and saves burst and packet CSVs.
+[analyze_uwb_trends.py](analyze_uwb_trends.py) summarizes those captures and
+plots reception and RSSI. Use the
+[corridor boards guide](../samples/corridor_boards/README.md#collect-and-analyze)
+for capture and analysis commands.
+
 ## Bluetooth telemetry without USB data connections
 
 ```bash

@@ -4,6 +4,13 @@ This index covers applications included in this repository snapshot. The origina
 65-setting sweep and the fixed-01010101 experiment have separate source and build
 directories. Historical local attempts are outside this published application list.
 
+## Three-board UWB reception
+
+The [corridor boards sample](corridor_boards/README.md) builds a transmitter
+and up to two addressed receivers. It measures DS-TWR distance and one-way
+packet reception with per-packet RSSI. See the
+[experiment results and charts](../README.md#uwb-reception-experiments).
+
 ## Current fixed-power experiment
 
 | Component | Purpose |

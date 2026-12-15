@@ -43,6 +43,24 @@ starts the sweep, acknowledges complete records, and writes logs and CSV under
 The [BLE telemetry guide](samples/twr_checked_ble_common/README.md) explains
 commands, reconnection, queueing and output files.
 
+## UWB reception experiments
+
+The reception experiments use one transmitter and up to two receivers to
+measure DS-TWR distance, one-way packet reception, and per-packet RSSI at
+850 kbps and 6.81 Mbps. In the shared sweeps, RX1 served as the fixed
+reference and RX2 moved or rotated.
+
+- [USB measurements](experiments/uwb_trend_measurements_20261214.md) cover
+  distance, antenna yaw, and transmit gain.
+- [Bluetooth-logged measurements](experiments/uwb_ble_measurements_20261214_20261215.md)
+  include the bench check and the three-board distance and gain sweeps.
+- [Interactive charts](https://uwb-reception-figures.famouslemur32768.chatgpt.site)
+  compare receiver RSSI across gain, distance, and yaw.
+- [USB build and capture guide](samples/corridor_boards/README.md) documents
+  the workflow reproducible from this checkout. The Bluetooth-logged dataset
+  uses a separate capture workflow whose firmware and collector are outside
+  this snapshot.
+
 ## Firmware families
 
 Each role application has its own `CMakeLists.txt` and `prj.conf`. Common
