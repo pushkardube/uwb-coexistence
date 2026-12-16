@@ -10,6 +10,8 @@ The [corridor boards sample](corridor_boards/README.md) builds a transmitter
 and up to two addressed receivers. It measures DS-TWR distance and one-way
 packet reception with per-packet RSSI. See the
 [experiment results and charts](../README.md#uwb-reception-experiments).
+The [64-setting sweep procedure](corridor_boards/README.md#64-setting-gain-sweep)
+covers both PHY rates with one TX and one RX.
 
 ## Current fixed-power experiment
 

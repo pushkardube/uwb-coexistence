@@ -21,6 +21,9 @@ coordinates shared bursts over USB, and saves burst and packet CSVs.
 plots reception and RSSI. Use the
 [corridor boards guide](../samples/corridor_boards/README.md#collect-and-analyze)
 for capture and analysis commands.
+The [64-setting example](../samples/corridor_boards/README.md#64-setting-gain-sweep)
+shows how to pass a complete fine-gain ladder to the collector and plot the
+saved captures.
 
 ## Bluetooth telemetry without USB data connections
 

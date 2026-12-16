@@ -54,6 +54,8 @@ reference and RX2 moved or rotated.
   distance, antenna yaw, and transmit gain.
 - [Bluetooth-logged measurements](experiments/uwb_ble_measurements_20261214_20261215.md)
   include the bench check and the three-board distance and gain sweeps.
+- [64-setting gain sweeps](experiments/uwb_gain64_measurements_20261216.md)
+  compare the RSSI curves before and after exchanging the TX and RX roles.
 - [Interactive charts](https://uwb-reception-figures.famouslemur32768.chatgpt.site)
   compare receiver RSSI across gain, distance, and yaw.
 - [USB build and capture guide](samples/corridor_boards/README.md) documents

@@ -75,3 +75,35 @@ was inconsistent on the bench. Zero-count rows are preserved with
 `unverified_zero` status and blank PRR. The
 [hardware results](../../experiments/uwb_trend_measurements_20261214.md)
 describe the verified capture scope.
+
+## 64-setting gain sweep
+
+Use one TX and one RX1. Keep both boards facing each other at fixed
+positions and record the placement in the session notes. The standard
+collector requires a verified DS-TWR distance before starting a new
+capture. For the role-reversal comparison, flash each board with the
+opposite role, keep the placement fixed, and use a new output directory.
+
+Run this gain list in Bash from the repository root. Set `TX_PROBE` and
+`RX1_PROBE` to the numeric J-Link serials before starting.
+
+```bash
+powers=()
+for ((fine=0; fine<64; fine++)); do
+  printf -v byte '%02X' "$(( (fine << 2) | 2 ))"
+  powers+=("0x${byte}${byte}${byte}${byte}")
+done
+
+python3 tools/collect_uwb_trends.py --test power --positions 1 --angles 0 \
+  --tx "$TX_PROBE" --rx1 "$RX1_PROBE" --powers "${powers[@]}" \
+  --rates 850 6810 --repeats 3 --out build/gain64_run
+
+python3 tools/analyze_uwb_trends.py build/gain64_run \
+  --axes power --out build/gain64_analysis
+```
+
+This gives 384 bursts and 38,400 UWB packets per direction. The
+[published role-reversal captures](../../experiments/uwb_gain64_measurements_20261216.md)
+were collected with USB host logging and an unavailable range after DS-TWR
+failed at the fixed placement. The saved captures can be analyzed directly
+by passing either dataset directory to `analyze_uwb_trends.py`.
