@@ -1,0 +1,42 @@
+{
+  "config": {
+    "positions": 1,
+    "angles": [
+      0
+    ],
+    "powers": [
+      33686018,
+      572662306,
+      1111638594,
+      2189591170,
+      4278124286
+    ],
+    "repeats": 3,
+    "rates": [
+      850,
+      6810
+    ],
+    "reference_yaw": null,
+    "moving_receiver": 1,
+    "allow_unranged_reference": false,
+    "seed": 42,
+    "notes": "Boards face each other at nominal 1 m; USB commands/logs; measured separation via DS-TWR. Physical label 1 as TX, label 0 as RX1.",
+    "ports": {
+      "0": "/dev/serial/by-id/usb-SEGGER_J-Link_000760201930-if00",
+      "1": "/dev/serial/by-id/usb-SEGGER_J-Link_000760201915-if00"
+    },
+    "test": "gain-check",
+    "transport": "usb",
+    "ble_addresses": {}
+  },
+  "created_utc": "2026-12-18T08:30:33.466233+00:00",
+  "ranges": {
+    "1": {
+      "1": [
+        838,
+        5,
+        0
+      ]
+    }
+  }
+}

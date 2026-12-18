@@ -198,3 +198,5 @@ See the [existing spatial overview](experiments/spatial_resolution.md) for their
 context. Extend the closest checked family for new ranging work, keep a README
 beside each application/module, and record configuration, output units and
 actual validation separately from planned behavior.
+
+- December 18 TX gain sweeps near 1 m ([channel 5](experiments/data/uwb_gain_ch5_20261218T101754Z/README.md), [channel 9](experiments/data/uwb_gain_1m_20261218T083000Z/README.md)).

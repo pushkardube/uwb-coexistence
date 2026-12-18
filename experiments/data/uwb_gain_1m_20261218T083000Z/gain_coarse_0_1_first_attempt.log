@@ -1,0 +1,3 @@
+gain-check: 768 bursts, 76800 transmitted packets
+Position 1: place RX1 on the test line at 0°. Enter=range, q=stop: Position 1: set RX1 yaw to 0°. Enter=capture, q=stop: 6810 kbps 0x84848484 repeat 1: rx1 0/None (invalid)
+Invalid capture saved as 001_001_001_6810_84848484_invalid_3139832326.json. Check the raw logs before resuming.

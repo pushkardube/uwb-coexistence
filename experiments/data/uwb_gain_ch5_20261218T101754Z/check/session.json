@@ -1,0 +1,44 @@
+{
+  "config": {
+    "positions": 1,
+    "angles": [
+      0
+    ],
+    "powers": [
+      0,
+      16843009,
+      33686018,
+      50529027,
+      4261281277,
+      4294967295
+    ],
+    "channel": 5,
+    "repeats": 1,
+    "rates": [
+      850,
+      6810
+    ],
+    "reference_yaw": null,
+    "moving_receiver": 1,
+    "allow_unranged_reference": false,
+    "seed": 42,
+    "notes": "",
+    "ports": {
+      "0": "/dev/serial/by-id/usb-SEGGER_J-Link_000760201930-if00",
+      "1": "/dev/serial/by-id/usb-SEGGER_J-Link_000760201915-if00"
+    },
+    "test": "gain-check",
+    "transport": "usb",
+    "ble_addresses": {}
+  },
+  "created_utc": "2026-12-18T10:19:18.637024+00:00",
+  "ranges": {
+    "1": {
+      "1": [
+        885,
+        5,
+        0
+      ]
+    }
+  }
+}
