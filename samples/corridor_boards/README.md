@@ -107,3 +107,57 @@ This gives 384 bursts and 38,400 UWB packets per direction. The
 were collected with USB host logging and an unavailable range after DS-TWR
 failed at the fixed placement. The saved captures can be analyzed directly
 by passing either dataset directory to `analyze_uwb_trends.py`.
+
+## Two independent links over BLE
+
+Use the same BLE-enabled TX image on both transmitters and the same RX1
+image on both receivers. The laptop loads each transmitter's gain and arms
+all boards over BLE. TX A sends a UWB timing marker, then both transmitters
+schedule 100 numbered frames on their DW3000 clocks. TX A sends another
+marker at the end so the collector can account for relative clock drift.
+The timing markers use the sample's fixed ranging gain. The data frames
+use the individually requested gains.
+
+```sh
+source tools/ncs_env.sh
+west build -b decawave_dwm3001cdk -d build/reuse_role0_ble1 samples/corridor_boards -- -DCORRIDOR_ROLE=0 -DCORRIDOR_RECEIVERS=1 -DCORRIDOR_TREND_BLE=1
+west build -b decawave_dwm3001cdk -d build/reuse_role1_ble1 samples/corridor_boards -- -DCORRIDOR_ROLE=1 -DCORRIDOR_RECEIVERS=1 -DCORRIDOR_TREND_BLE=1
+```
+
+For the existing four-board setup, flash `build/reuse_role0_ble1` to
+TX A `760201932` and TX B `760204734`. Flash `build/reuse_role1_ble1`
+to RX A `760204645` and RX B `760204750`. Use the `west flash`
+commands above with the matching build directory and J-Link serial.
+Once flashed, external power and BLE are sufficient for the collector.
+Identify each board's BLE address before starting. The two TXs advertise
+the same name, as do the two RXs.
+
+Run with system Python and Bleak. Replace the four address placeholders
+with the addresses for the assigned boards.
+
+```sh
+python3 tools/collect_spatial_reuse_ble.py \
+  --tx-a TX_A_MAC --rx-a RX_A_MAC --tx-b TX_B_MAC --rx-b RX_B_MAC \
+  --gain 0xFEFEFEFE:0xFEFEFEFE --offset-us 0 --offset-us 2000 \
+  --out experiments/data/reuse_ble_pilot
+```
+
+The collector first ranges all four TX-to-RX paths one at a time. It
+then tests each transmitter alone while both receivers listen and runs
+the dual-link trials for each requested offset. Add `--gain A_GAIN:B_GAIN`
+for more gain combinations, `--rates 850 6810` to test both rates, and
+`--repeats 3` for repeated bursts. The signed offset is TX B relative to
+TX A, so a positive value starts B later. The example pairs a nominal
+0 µs overlap case with a 2 ms separated case. The default RF channel is 9.
+For channel 5, build both images with `-DCORRIDOR_CHANNEL=5` and pass
+`--channel 5` to the collector.
+
+Outputs include the four ranges, per-burst delivery and gain readback,
+per-packet RSSI, raw BLE transcripts, and `timing.csv`. The timing CSV
+contains both local TX hardware timestamps, a drift-corrected estimate
+of the relative TX offset, and estimated airtime overlap. The offset
+includes marker propagation and timestamp error. It describes when the
+transmitters sent, while the precise overlap at a receiver also depends
+on its path lengths. The collector rejects a scheduled trial with
+missing markers, missing TX timestamps, or a missed TX slot. A window
+with zero decoded packets retains the existing unverified-zero status.

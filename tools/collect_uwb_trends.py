@@ -10,6 +10,7 @@ import json
 import math
 from pathlib import Path
 import random
+import re
 import secrets
 from statistics import median
 from time import monotonic, sleep
@@ -30,17 +31,18 @@ RANGE_POWER = '0xFEFEFEFE'
 TX_COMPLETE = 1
 USB_CLOSE = 0
 BURST_FIELDS = (
-    'source', 'token', 'position', 'pose', 'repeat', 'utc', 'role', 'distance_mm',
+    'source', 'transport', 'token', 'position', 'pose', 'repeat', 'utc', 'role', 'distance_mm',
     'range_samples', 'range_error', 'yaw_deg', 'tx_yaw_deg', 'rate_kbps', 'tx_power_hex',
     'tx_power_readback_hex', 'sent', 'received', 'prr_pct', 'rssi_samples',
     'median_rssi_db', 'wrong_rate', 'foreign_frames', 'rx_errors',
     'rx_arms', 'rx_polls', 'rx_events', 'tx_end', 'rx_end', 'status', 'reason',
+    'rx_dgc_enabled',
 )
 PACKET_FIELDS = ('token', 'role', 'rate_kbps', 'sequence', 'rssi_db',
                  'cir_power', 'preamble_count', 'dgc')
 REPORTS = {
     'TREND_ARMED': (3, 1), 'TREND_TX': (5, 0), 'TREND_RX': (11, 1),
-    'TREND_RSSI': (8, 1), 'TREND_RANGE': (5, 0), 'TREND_END': (2, 1),
+    'TREND_RSSI': (8, 1), 'TREND_DGC': (3, 1), 'TREND_RANGE': (5, 0), 'TREND_END': (2, 1),
 }
 
 
@@ -53,12 +55,22 @@ def new_token():
     return secrets.randbits(16) << 16 | (secrets.randbelow(0xffff) + 1)
 
 
-def power_word(text):
+def power_word(text, channel=None):
     word = int(text, 0)
     octet = word & 0xff
+    if channel is not None:
+        if word != octet * 0x01010101 or (channel == 9 and (octet & 3) == 3):
+            raise argparse.ArgumentTypeError('Use four equal DW3000 gain bytes and a coarse code supported by the selected channel')
+        return word
     if word != octet * 0x01010101 or octet & 3 != 2:
         raise argparse.ArgumentTypeError('Use four equal DW3000 gain bytes, each with coarse gain 2')
     return word
+
+
+def ble_address(text):
+    if not re.fullmatch(r'(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}', text):
+        raise argparse.ArgumentTypeError('Use a Bluetooth address in AA:BB:CC:DD:EE:FF form')
+    return text.upper()
 
 
 def hex_word(word):
@@ -153,14 +165,16 @@ class UsbBoards:
 class Capture:
     """Validate each UART record against the board role and capture token."""
 
-    def __init__(self, token, receivers, rate, power):
+    def __init__(self, token, receivers, rate, power, *, allow_foreign_frames=False):
         self.token, self.receivers, self.rate, self.power = token, receivers, rate, power
         self.armed, self.ended = set(), set()
         self.tx = None
         self.rx, self.ranges, self.samples = {}, {}, {}
         self.early_rx = set()
+        self.dgc_enabled = {}
         self.issue = ''
         self.tx_finished_before_close = False
+        self.allow_foreign_frames = allow_foreign_frames
 
     @property
     def all_armed(self):
@@ -189,6 +203,10 @@ class Capture:
                 if not self.tx_finished_before_close:
                     self.early_rx.add(role)
                 self.rx[role] = values[2:]
+            elif tag == 'TREND_DGC':
+                if values[2] not in (0, 1):
+                    raise ValueError(f'Invalid DGC state on board {role}')
+                self.dgc_enabled[role] = values[2]
             elif tag == 'TREND_RSSI':
                 _, _, rate, seq, mdb, power, accum, dgc = values
                 if rate == self.rate and 0 <= seq < PACKETS_PER_RATE:
@@ -209,7 +227,8 @@ class Capture:
                       and role in self.ended and role not in self.early_rx and tx_rate == rx_rate == self.rate
                       and power == self.power and sent == PACKETS_PER_RATE and tx_end == TX_COMPLETE
                       and rx_end == USB_CLOSE and arms and arms >= 2 and polls and events
-                      and not (wrong or foreign) and 0 <= received <= sent)
+                      and not wrong and (self.allow_foreign_frames or not foreign)
+                      and 0 <= received <= sent)
             samples = [(seq, values) for (receiver, seq), values in sorted(self.samples.items())
                        if receiver == role]
             if received is not None and len(samples) > received:
@@ -231,6 +250,7 @@ class Capture:
                 wrong_rate=wrong, foreign_frames=foreign, rx_errors=errors,
                 rx_arms=arms, rx_polls=polls, rx_events=events,
                 tx_end=tx_end, rx_end=rx_end, status=status, reason=reason,
+                rx_dgc_enabled=self.dgc_enabled.get(role),
             ))
             for seq, (rssi, cir, accum, dgc) in samples:
                 packets.append(dict(token=self.token, role=f'rx{role}', rate_kbps=self.rate,

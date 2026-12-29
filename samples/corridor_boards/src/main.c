@@ -22,6 +22,12 @@
 #include "dw3000_spi.h"
 #include "port.h"
 #include "ranging.h"
+#include "trend_ble.h"
+
+/* DGC_CFG is in DW3000 register file 3 at subaddress 0x18. */
+#define DGC_CFG_FILE 3u
+#define DGC_CFG_SUBADDRESS 0x18u
+#define DGC_CFG_RX_TUNE_ENABLE BIT(0)
 
 #define PACKETS_PER_RATE 100u
 #define MAX_ROUNDS 100u
@@ -34,7 +40,14 @@
 #define RX_TIMEOUT_UUS 50000u
 #define RANGE_SAMPLES 5u
 #define RANGE_ATTEMPTS 7u
+#ifndef CORRIDOR_CHANNEL
+#define CORRIDOR_CHANNEL 9
+#endif
+#if CORRIDOR_CHANNEL == 5
+#define RANGE_POWER UINT32_C(0xfdfdfdfd)
+#else
 #define RANGE_POWER UINT32_C(0xfefefefe)
+#endif
 #define TREND_WINDOW_MS 12000
 #define RX_EVENTS (DWT_INT_RXFCG_BIT_MASK | SYS_STATUS_ALL_RX_ERR | SYS_STATUS_ALL_RX_TO)
 #define RX_CLEAR (RX_EVENTS | SYS_STATUS_ALL_RX_GOOD)
@@ -53,7 +66,7 @@
 
 enum rate_index { RATE_850, RATE_6810, RATE_COUNT };
 enum ending { MANUAL_CLOSE, TX_COMPLETE, WINDOW_TIMEOUT, RADIO_FAULT, BLE_CLOSE, SCHEDULED_CLOSE, SKIPPED };
-enum packet_kind { DATA, WINDOW_START, WINDOW_END };
+enum packet_kind { DATA, WINDOW_START, WINDOW_END, TIMING_SYNC };
 enum round_state { ROUND_IDLE, ROUND_STARTING, ROUND_ACTIVE, ROUND_CLOSING, ROUND_FULL, ROUND_OFFLINE };
 
 struct result {
@@ -72,13 +85,6 @@ struct result {
     enum ending end;
 };
 
-struct trend_command {
-    uint32_t token;
-    uint32_t power;
-    unsigned kbps;
-    char operation;
-};
-
 struct rx_activity {
     volatile unsigned arms;
     volatile unsigned polls;
@@ -89,6 +95,7 @@ struct rx_activity {
     volatile unsigned bad_header;
     volatile unsigned ignored_state;
     volatile unsigned duplicates;
+    bool dgc_enabled;
 };
 
 static const struct gpio_dt_spec button = GPIO_DT_SPEC_GET(DT_ALIAS(sw0), gpios);
@@ -103,6 +110,9 @@ static atomic_t active_round;
 static atomic_t ble_connected;
 K_MUTEX_DEFINE(archive_lock);
 static const struct device *const console = DEVICE_DT_GET(DT_CHOSEN(zephyr_console));
+#if CORRIDOR_TREND_BLE
+static bool use_ble;
+#endif
 
 #if CORRIDOR_ROLE != 0
 struct rssi_sample { uint32_t power; uint16_t accum; uint8_t dgc; };
@@ -119,7 +129,59 @@ static bool serial_command(uint8_t command)
     uint8_t value;
     return uart_poll_in(console, &value) == 0 && value == command;
 }
+
+static bool receiver_close_requested(void)
+{
+#if CORRIDOR_TREND_BLE
+    if (use_ble) {
+        return trend_ble_close_requested();
+    }
 #endif
+    return serial_command('c');
+}
+#endif
+
+bool trend_command_valid(const struct trend_command *command)
+{
+    unsigned octet = command->power & 0xffu;
+    bool rate_ok = command->kbps == 850 || command->kbps == 6810;
+    /* Channel 9 does not support coarse gain 3. */
+    bool power_ok = (CORRIDOR_CHANNEL == 5 || (octet & 3u) < 3u) &&
+                    command->power == octet * UINT32_C(0x01010101);
+    if (!(command->token & UINT16_MAX)) {
+        return false;
+    }
+    if (CORRIDOR_ROLE == 0) {
+#if CORRIDOR_TREND_BLE
+        if (command->operation == 'S' || command->operation == 'W') {
+            return rate_ok && power_ok &&
+                   (command->operation == 'S' ||
+                    ((command->sync_token & UINT16_MAX) &&
+                     (uint16_t)command->sync_token != (uint16_t)command->token &&
+                     command->offset_us >= -TREND_MAX_OFFSET_US &&
+                     command->offset_us <= TREND_MAX_OFFSET_US));
+        }
+#endif
+        return (command->operation == 'R' && !command->kbps && !command->power) ||
+               (command->operation == 'T' && rate_ok && power_ok);
+    }
+    return command->operation == 'A' && (!command->kbps || rate_ok) && !command->power;
+}
+
+static void trend_reply(const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+#if CORRIDOR_TREND_BLE
+    if (use_ble) {
+        trend_ble_log(format, args);
+    } else
+#endif
+    {
+        vprintk(format, args);
+    }
+    va_end(args);
+}
 
 /* Legacy rounds use a single 'g'. Trend commands are newline-terminated and
  * start with '!'. Only the radio thread reads UART or touches the DW3000. */
@@ -146,19 +208,14 @@ static bool serial_start(struct trend_command *trend)
             used = 0;
             unsigned token, power, kbps;
             char operation, trailing;
-            if (sscanf(command, "!%c,%8x,%u,%8x%c", &operation, &token, &kbps, &power, &trailing) != 4 ||
-                !(token & UINT16_MAX)) {
+            if (sscanf(command, "!%c,%8x,%u,%8x%c", &operation, &token, &kbps, &power, &trailing) != 4) {
                 continue;
             }
-            unsigned octet = power & 0xffu;
-            bool rate_ok = kbps == 850 || kbps == 6810;
-            bool power_ok = (octet & 3u) == 2u && power == octet * UINT32_C(0x01010101);
-            bool valid = CORRIDOR_ROLE == 0 ?
-                ((operation == 'R' && kbps == 0 && power == 0) ||
-                 (operation == 'T' && rate_ok && power_ok)) :
-                (operation == 'A' && (kbps == 0 || rate_ok) && power == 0);
-            if (valid) {
-                *trend = (struct trend_command){token, power, kbps, operation};
+            struct trend_command parsed = {
+                .token = token, .power = power, .kbps = kbps, .operation = operation,
+            };
+            if (operation != 'S' && operation != 'W' && trend_command_valid(&parsed)) {
+                *trend = parsed;
                 return true;
             }
         } else if (used < sizeof(command) - 1) {
@@ -171,7 +228,7 @@ static bool serial_start(struct trend_command *trend)
 }
 
 static dwt_config_t phy = {
-    .chan = 9, .txPreambLength = DWT_PLEN_128, .rxPAC = DWT_PAC8,
+    .chan = CORRIDOR_CHANNEL, .txPreambLength = DWT_PLEN_128, .rxPAC = DWT_PAC8,
     .txCode = 9, .rxCode = 9, .sfdType = DWT_SFD_DW_8,
     .dataRate = DWT_BR_850K, .phrMode = DWT_PHRMODE_STD,
     .phrRate = DWT_PHRRATE_STD, .sfdTO = 129,
@@ -444,7 +501,7 @@ static void measure_distance(uint16_t round, uint8_t peer, struct result *result
     }
 }
 
-static bool send_packet(uint8_t *packet, enum rate_index rate)
+static bool send_packet_mode(uint8_t *packet, enum rate_index rate, uint8_t mode)
 {
     dwt_writesysstatuslo(DWT_INT_TXFRS_BIT_MASK);
     if (dwt_writetxdata(PAYLOAD_BYTES, packet, 0) != DWT_SUCCESS) {
@@ -453,7 +510,7 @@ static bool send_packet(uint8_t *packet, enum rate_index rate)
     dwt_writetxfctrl(PAYLOAD_BYTES + FCS_LEN, 0, 0);
     uint32_t tx_info;
     if (!read_register(0, 0x24, &tx_info) || ((tx_info >> 10) & 1u) != (unsigned)rate ||
-        dwt_starttx(DWT_START_TX_IMMEDIATE) != DWT_SUCCESS) {
+        dwt_starttx(mode) != DWT_SUCCESS) {
         return false;
     }
     int64_t deadline = k_uptime_get() + 30;
@@ -461,9 +518,18 @@ static bool send_packet(uint8_t *packet, enum rate_index rate)
         if (dwt_readsysstatuslo() & DWT_INT_TXFRS_BIT_MASK) {
             return true;
         }
-        k_busy_wait(20);
+        if (mode == DWT_START_TX_DELAYED) {
+            k_usleep(100);
+        } else {
+            k_busy_wait(20);
+        }
     } while (k_uptime_get() < deadline);
     return false;
+}
+
+static bool send_packet(uint8_t *packet, enum rate_index rate)
+{
+    return send_packet_mode(packet, rate, DWT_START_TX_IMMEDIATE);
 }
 
 static bool send_burst(uint8_t *packet, enum rate_index rate, struct result *result)
@@ -490,7 +556,7 @@ static void report_ranges(const struct trend_command *trend)
     for (uint8_t peer = 1; peer <= CORRIDOR_RECEIVERS; peer++) {
         struct result range = {0};
         measure_distance((uint16_t)trend->token, peer, &range);
-        printk("TREND_RANGE,%u,%u,%u,%u,%u\n", trend->token, peer,
+        trend_reply("TREND_RANGE,%u,%u,%u,%u,%u\n", trend->token, peer,
                range.distance_mm, range.range_samples, range.range_error);
     }
 }
@@ -516,9 +582,171 @@ static void run_trend_tx(const struct trend_command *trend)
             success = send_burst(packet, rate, &result);
         }
     }
-    printk("TREND_TX,%u,%u,%u,%u,%u\n", trend->token, rate_kbps(rate),
+    trend_reply("TREND_TX,%u,%u,%u,%u,%u\n", trend->token, rate_kbps(rate),
            observed_power, result.count[rate], success ? TX_COMPLETE : RADIO_FAULT);
 }
+
+#if CORRIDOR_TREND_BLE
+/* Start and end markers let the host compare both TX clocks over one burst.
+ * Every data frame is scheduled independently, so host or MCU jitter cannot
+ * shift a packet silently. The follower never transmits without a fresh marker. */
+#define REUSE_TS_MASK ((UINT64_C(1) << 40) - 1)
+#define REUSE_DTU_PER_10_US UINT64_C(638976)
+#define REUSE_START_US 12000
+#define REUSE_PERIOD_US 16000
+#define REUSE_END_US (REUSE_START_US + PACKETS_PER_RATE * REUSE_PERIOD_US + 10000u)
+#define REUSE_PREPARE_MS 7000
+
+static uint64_t reuse_ticks(unsigned us)
+{
+    return us * REUSE_DTU_PER_10_US / 10;
+}
+
+static void reuse_header(uint8_t *packet, uint32_t token, enum rate_index rate,
+                         uint8_t kind, uint16_t seq)
+{
+    sys_put_le32(MAGIC, packet);
+    sys_put_le16((uint16_t)token, packet + 4);
+    sys_put_le16(seq, packet + 6);
+    packet[8] = (uint8_t)rate;
+    packet[9] = kind;
+    sys_put_le32(token, packet + 10);
+}
+
+static uint64_t reuse_tx_time(void)
+{
+    uint8_t stamp[5];
+    dwt_readtxtimestamp(stamp);
+    return sys_get_le40(stamp);
+}
+
+static bool reuse_delayed_tx(uint8_t *packet, enum rate_index rate, uint64_t time)
+{
+    uint32_t delayed = (uint32_t)(((time - CORRIDOR_ANT_DELAY) & REUSE_TS_MASK) >> 8);
+    dwt_setdelayedtrxtime(delayed);
+    return send_packet_mode(packet, rate, DWT_START_TX_DELAYED);
+}
+
+static bool reuse_wait_sync(uint32_t token, uint16_t marker, enum rate_index rate,
+                            bool announce_armed, uint64_t *stamp)
+{
+    uint8_t packet[PAYLOAD_BYTES];
+    int64_t deadline = k_uptime_get() + (announce_armed ? REUSE_PREPARE_MS : 400);
+    while (k_uptime_get() < deadline && !trend_ble_close_requested()) {
+        dwt_writesysstatuslo(RX_CLEAR);
+        dwt_setrxtimeout(RX_TIMEOUT_UUS);
+        if (dwt_rxenable(DWT_START_RX_IMMEDIATE) != DWT_SUCCESS) {
+            break;
+        }
+        if (announce_armed) {
+            trend_ble_armed();
+            announce_armed = false;
+        }
+        while (k_uptime_get() < deadline && !trend_ble_close_requested()) {
+            uint32_t status = dwt_readsysstatuslo();
+            if (status & (SYS_STATUS_ALL_RX_ERR | SYS_STATUS_ALL_RX_TO)) {
+                break;
+            }
+            if ((status & (DWT_INT_RXFCG_BIT_MASK | DWT_INT_CIADONE_BIT_MASK)) ==
+                (DWT_INT_RXFCG_BIT_MASK | DWT_INT_CIADONE_BIT_MASK)) {
+                if (dwt_getframelength() != PAYLOAD_BYTES + FCS_LEN) {
+                    break;
+                }
+                dwt_readrxdata(packet, sizeof(packet), 0);
+                if (sys_get_le32(packet) == MAGIC && packet[9] == TIMING_SYNC &&
+                    packet[8] == (uint8_t)rate && sys_get_le16(packet + 6) == marker &&
+                    sys_get_le32(packet + 10) == token) {
+                    uint8_t time[5];
+                    dwt_readrxtimestamp(time);
+                    *stamp = sys_get_le40(time);
+                    dwt_forcetrxoff();
+                    return true;
+                }
+                break;
+            }
+            k_usleep(100);
+        }
+        dwt_forcetrxoff();
+    }
+    dwt_forcetrxoff();
+    return false;
+}
+
+static void run_reuse_tx(const struct trend_command *trend)
+{
+    uint8_t packet[PAYLOAD_BYTES];
+    uint32_t power = 0;
+    unsigned sent = 0;
+    uint64_t first, last;
+    bool success = false;
+    bool leader = trend->operation == 'S';
+    enum rate_index rate = trend->kbps == 850 ? RATE_850 : RATE_6810;
+
+    if (!configure_radio(rate)) {
+        goto done;
+    }
+    apply_tx_power(trend->power);
+    if (!read_register(1, 0x0c, &power) || power != trend->power) {
+        goto done;
+    }
+    if (leader) {
+        int64_t deadline = k_uptime_get() + REUSE_PREPARE_MS;
+        trend_ble_armed();
+        while (!trend_ble_go_requested() && !trend_ble_close_requested() &&
+               k_uptime_get() < deadline) {
+            k_msleep(1);
+        }
+        if (!trend_ble_go_requested() || trend_ble_close_requested()) {
+            goto done;
+        }
+        apply_tx_power(RANGE_POWER);
+        reuse_header(packet, trend->token, rate, TIMING_SYNC, 0);
+        if (!send_packet(packet, rate)) {
+            goto done;
+        }
+        first = reuse_tx_time();
+        apply_tx_power(trend->power);
+        if (!read_register(1, 0x0c, &power) || power != trend->power) {
+            goto done;
+        }
+    } else if (!reuse_wait_sync(trend->sync_token, 0, rate, true, &first)) {
+        goto done;
+    }
+
+    uint64_t start = first + reuse_ticks(REUSE_START_US + trend->offset_us);
+    reuse_header(packet, trend->token, rate, DATA, 0);
+    while (sent < PACKETS_PER_RATE && !trend_ble_close_requested()) {
+        sys_put_le16(sent, packet + 6);
+        if (!reuse_delayed_tx(packet, rate, start + reuse_ticks(sent * REUSE_PERIOD_US))) {
+            goto done;
+        }
+        trend_reply("REUSE_TS,%u,%u,%llu\n", trend->token, sent,
+                    (unsigned long long)reuse_tx_time());
+        sent++;
+    }
+    if (sent != PACKETS_PER_RATE || trend_ble_close_requested()) {
+        goto done;
+    }
+
+    if (leader) {
+        apply_tx_power(RANGE_POWER);
+        reuse_header(packet, trend->token, rate, TIMING_SYNC, 1);
+        if (!reuse_delayed_tx(packet, rate, first + reuse_ticks(REUSE_END_US))) {
+            goto done;
+        }
+        last = reuse_tx_time();
+    } else if (!reuse_wait_sync(trend->sync_token, 1, rate, false, &last)) {
+        goto done;
+    }
+    trend_reply("REUSE_REF,%u,%llu,%llu\n", trend->token,
+                (unsigned long long)first, (unsigned long long)last);
+    success = true;
+
+done:
+    trend_reply("TREND_TX,%u,%u,%u,%u,%u\n", trend->token, rate_kbps(rate),
+                power, sent, success ? TX_COMPLETE : RADIO_FAULT);
+}
+#endif
 
 static enum ending run_round(uint16_t round, struct result *result)
 {
@@ -591,6 +819,12 @@ static bool count_frame(struct result *result, const struct trend_command *trend
     dwt_readrxdata(packet, sizeof(burst_rx), 0);
     uint16_t seq = sys_get_le16(packet + 6);
     uint8_t announced_rate = packet[8];
+    if (trend && sys_get_le32(packet) == MAGIC && packet[9] == TIMING_SYNC) {
+        if (activity) {
+            activity->ignored_state++;
+        }
+        return true;
+    }
     if (sys_get_le32(packet) != MAGIC || seq >= PACKETS_PER_RATE || announced_rate >= RATE_COUNT ||
         packet[9] > WINDOW_END) {
         if (activity) {
@@ -666,6 +900,13 @@ static enum ending run_receiver(struct result *result, bool offline,
     if (!configure_radio(trend && trend->kbps == 850 ? RATE_850 : RATE_6810)) {
         return RADIO_FAULT;
     }
+    if (trend && trend->kbps) {
+        uint32_t config;
+        if (!read_register(DGC_CFG_FILE, DGC_CFG_SUBADDRESS, &config) || config == UINT32_MAX) {
+            return RADIO_FAULT;
+        }
+        activity->dgc_enabled = (config & DGC_CFG_RX_TUNE_ENABLE) != 0;
+    }
     memset(rssi, 0, sizeof(rssi));
     dwt_configciadiag(DW_CIA_DIAG_LOG_ALL);
     apply_tx_power(RANGE_POWER);
@@ -686,7 +927,12 @@ static enum ending run_receiver(struct result *result, bool offline,
         if (atomic_cas(&active_state, ROUND_STARTING, ROUND_ACTIVE) ||
             atomic_cas(&active_state, ROUND_OFFLINE, ROUND_ACTIVE)) {
             if (trend) {
-                printk("TREND_ARMED,%u,%u,%u\n", CORRIDOR_ROLE, trend->token, trend->kbps);
+                trend_reply("TREND_ARMED,%u,%u,%u\n", CORRIDOR_ROLE, trend->token, trend->kbps);
+#if CORRIDOR_TREND_BLE
+                if (use_ble) {
+                    trend_ble_armed();
+                }
+#endif
             } else {
                 printk("CORRIDOR_ARMED,%u,%u\n", CORRIDOR_ROLE, (unsigned)atomic_get(&active_round));
             }
@@ -700,7 +946,7 @@ static enum ending run_receiver(struct result *result, bool offline,
             if (k_uptime_get() >= window_end) {
                 return offline ? SCHEDULED_CLOSE : WINDOW_TIMEOUT;
             }
-            if ((!trend && button_press()) || serial_command('c')) {
+            if ((!trend && button_press()) || receiver_close_requested()) {
                 return MANUAL_CLOSE;
             }
             uint32_t status;
@@ -736,19 +982,26 @@ static enum ending run_receiver(struct result *result, bool offline,
     }
 }
 
-static void report_rssi(uint32_t id, bool trend)
+static void report_rssi(uint32_t id, bool trend, bool dgc_enabled)
 {
     for (unsigned rate = 0; rate < RATE_COUNT; rate++) {
         for (unsigned seq = 0; seq < PACKETS_PER_RATE; seq++) {
             const struct rssi_sample *sample = &rssi[rate][seq];
-            if (!sample->power || !sample->accum || sample->dgc > 7) {
+            if (!sample->power || !sample->accum || (dgc_enabled && sample->dgc > 7)) {
                 continue;
             }
             double db = 10.0 * log10((sample->power * 2097152.0) /
-                        ((double)sample->accum * sample->accum)) - 121.7 + 6.0 * sample->dgc;
-            printk("%s,%u,%u,%u,%u,%d,%u,%u,%u\n", trend ? "TREND_RSSI" : "CORRIDOR_RSSI",
-                   CORRIDOR_ROLE, id, rate_kbps(rate), seq, (int)lround(db * 1000.0),
-                   sample->power, sample->accum, sample->dgc);
+                        ((double)sample->accum * sample->accum)) - 121.7;
+            if (dgc_enabled) {
+                db += 6.0 * sample->dgc;
+            }
+            if (trend) {
+                trend_reply("TREND_RSSI,%u,%u,%u,%u,%d,%u,%u,%u\n", CORRIDOR_ROLE, id, rate_kbps(rate),
+                            seq, (int)lround(db * 1000.0), sample->power, sample->accum, sample->dgc);
+            } else {
+                printk("CORRIDOR_RSSI,%u,%u,%u,%u,%d,%u,%u,%u\n", CORRIDOR_ROLE, id, rate_kbps(rate),
+                       seq, (int)lround(db * 1000.0), sample->power, sample->accum, sample->dgc);
+            }
         }
     }
 }
@@ -760,16 +1013,18 @@ static void run_trend_rx(const struct trend_command *trend)
     *activity = (struct rx_activity){0};
     result.end = run_receiver(&result, false, trend, activity);
     dwt_forcetrxoff();
-    printk("TREND_RX,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u\n",
+    trend_reply("TREND_RX,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u\n",
            CORRIDOR_ROLE, trend->token, trend->kbps, result.count[RATE_850] + result.count[RATE_6810],
            result.wrong_rate, result.foreign_round, result.receive_errors,
            activity->arms, activity->polls, activity->events, result.end);
     if (trend->kbps && activity->arms) {
-        printk("TREND_RX_DIAG,%u,%u,%u,%u,%u,%u,%u,%u\n",
+        trend_reply("TREND_RX_DIAG,%u,%u,%u,%u,%u,%u,%u,%u\n",
                CORRIDOR_ROLE, trend->token, activity->good_frames,
                activity->evaluated, activity->bad_length, activity->bad_header,
                activity->ignored_state, activity->duplicates);
-        report_rssi(trend->token, true);
+        trend_reply("TREND_DGC,%u,%u,%u\n", CORRIDOR_ROLE, trend->token,
+                    (unsigned)activity->dgc_enabled);
+        report_rssi(trend->token, true, activity->dgc_enabled);
     }
 }
 #endif
@@ -794,11 +1049,22 @@ int main(void)
             if (start == ROUND_FULL) {
                 return 0;
             }
-            if (button_press() || serial_start(&trend)) {
+            bool start_requested = button_press() || serial_start(&trend);
+#if CORRIDOR_TREND_BLE
+            use_ble = !start_requested && trend_ble_take(&trend);
+            start_requested = start_requested || use_ble;
+#endif
+            if (start_requested) {
                 if (atomic_cas(&active_state, ROUND_IDLE, ROUND_STARTING)) {
                     start = ROUND_STARTING;
                     break;
                 }
+#if CORRIDOR_TREND_BLE
+                if (use_ble) {
+                    trend_ble_finish();
+                    use_ble = false;
+                }
+#endif
                 trend = (struct trend_command){0};
             }
             k_usleep(250);
@@ -809,14 +1075,28 @@ int main(void)
             atomic_set(&active_round, (uint16_t)trend.token);
 #if CORRIDOR_ROLE == 0
             atomic_set(&active_state, ROUND_ACTIVE);
+#if CORRIDOR_TREND_BLE
+            if (trend.operation == 'S' || trend.operation == 'W') {
+                run_reuse_tx(&trend);
+            } else {
+                run_trend_tx(&trend);
+            }
+#else
             run_trend_tx(&trend);
+#endif
 #else
             run_trend_rx(&trend);
 #endif
             dwt_forcetrxoff();
             gpio_pin_set_dt(&ready_led, 0);
             atomic_set(&active_state, ROUND_IDLE);
-            printk("TREND_END,%u,%u\n", CORRIDOR_ROLE, trend.token);
+            trend_reply("TREND_END,%u,%u\n", CORRIDOR_ROLE, trend.token);
+#if CORRIDOR_TREND_BLE
+            if (use_ble) {
+                trend_ble_finish();
+                use_ble = false;
+            }
+#endif
             continue;
         }
         /* Derive the wire ID and archive index from a single round counter.
@@ -844,7 +1124,7 @@ int main(void)
                result.foreign_round, result.receive_errors, (unsigned)result.end,
                result.window_token, (unsigned)result.window_verified);
 #if CORRIDOR_ROLE != 0
-        report_rssi(stored, false);
+        report_rssi(stored, false, true);
 #endif
         printk("CORRIDOR_LOG_END,%u,%u\n", CORRIDOR_ROLE, stored);
         gpio_pin_set_dt(&ready_led, 0);
