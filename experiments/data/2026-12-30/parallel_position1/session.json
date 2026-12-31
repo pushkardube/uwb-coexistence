@@ -1,0 +1,30 @@
+{
+  "created_utc": "2026-12-30T11:51:16.935378+00:00",
+  "channel": 9,
+  "rates": [
+    6810,
+    850
+  ],
+  "gains": [
+    {
+      "tx_a": 4278124286,
+      "tx_b": 4278124286
+    },
+    {
+      "tx_a": 572662306,
+      "tx_b": 572662306
+    }
+  ],
+  "offsets_us": [
+    0
+  ],
+  "repeats": 3,
+  "mode": "all",
+  "placement": "Two parallel links, nominally 1 m each and about 2.4 m apart. Link A uses boards 3 \u2192 5 and link B uses boards 8 \u2192 10.",
+  "board_labels": {
+    "tx_a": 3,
+    "rx_a": 5,
+    "tx_b": 8,
+    "rx_b": 10
+  }
+}

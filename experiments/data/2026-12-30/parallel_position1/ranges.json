@@ -1,0 +1,30 @@
+{
+  "tx_a/rx_a": {
+    "token": 248110123,
+    "distance_mm": 936,
+    "range_samples": 5,
+    "range_error": 0,
+    "transport_issue": ""
+  },
+  "tx_a/rx_b": {
+    "token": 1625705573,
+    "distance_mm": 2244,
+    "range_samples": 5,
+    "range_error": 0,
+    "transport_issue": ""
+  },
+  "tx_b/rx_a": {
+    "token": 2982101055,
+    "distance_mm": 2208,
+    "range_samples": 5,
+    "range_error": 0,
+    "transport_issue": ""
+  },
+  "tx_b/rx_b": {
+    "token": 1237777279,
+    "distance_mm": 969,
+    "range_samples": 5,
+    "range_error": 0,
+    "transport_issue": ""
+  }
+}
