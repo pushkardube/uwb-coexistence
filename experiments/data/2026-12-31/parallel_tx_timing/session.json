@@ -1,0 +1,28 @@
+{
+  "created_utc": "2026-12-31T06:30:55.945296+00:00",
+  "channel": 9,
+  "rates": [
+    6810
+  ],
+  "gains": [
+    {
+      "tx_a": 4278124286,
+      "tx_b": 4278124286
+    }
+  ],
+  "offsets_us": [
+    0,
+    -8,
+    8
+  ],
+  "repeats": 3,
+  "mode": "all",
+  "placement": "Two parallel links, nominally 1 m each and about 2.4 m apart. Links are boards 3 \u2192 5 and 8 \u2192 10. Positions were fixed for all timing conditions.",
+  "board_labels": {
+    "tx_a": 3,
+    "rx_a": 5,
+    "tx_b": 8,
+    "rx_b": 10
+  },
+  "rotate_offsets": true
+}

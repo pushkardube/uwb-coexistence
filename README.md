@@ -65,9 +65,14 @@ reference and RX2 moved or rotated.
 
 ## Two-link coexistence measurements
 
-[December 30 parallel links](experiments/data/2026-12-30/parallel_position1/README.md)
-compares isolated and overlapping reception on two nominal 1 m links, at two
-rates and two transmit gains. See the [two-link capture guide](samples/corridor_boards/README.md#two-independent-links-over-ble)
+- [December 30 parallel links](experiments/data/2026-12-30/parallel_position1/README.md)
+  compares isolated and overlapping reception on two nominal 1 m links at two
+  rates and two transmit gains.
+- [December 31 packet timing](experiments/data/2026-12-31/parallel_tx_timing/README.md)
+  holds the radio settings fixed and measures how changing which transmitter
+  starts first affects both links.
+
+See the [two-link capture guide](samples/corridor_boards/README.md#two-independent-links-over-ble)
 for the firmware and collector.
 
 ## Firmware families
